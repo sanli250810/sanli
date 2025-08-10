@@ -1,0 +1,1585 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>单机版楼层信息系统</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .page-container {
+                width: 1080px;
+                height: 1920px;
+            }
+            .left-panel {
+                width: calc(100% / 7);
+            }
+            .right-panel {
+                width: calc(600% / 7);
+            }
+            .ad-area {
+                height: 25%;
+            }
+            .floor-area {
+                height: 75%;
+                overflow: hidden;
+                position: relative;
+                display: flex;
+                flex-direction: column;
+            }
+            .scroll-container {
+                flex: 1; /* 占满剩余空间 */
+                overflow: hidden;
+                position: relative;
+            }
+            .floor-scroll {
+                position: absolute;
+                width: 100%;
+                top: 0;
+            }
+            .ad-item {
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+            }
+            .floor-card {
+                transition: all 0.3s ease;
+                border-left: 4px solid transparent;
+            }
+            .floor-card:hover {
+                transform: translateX(8px);
+                border-left-color: #1E40AF;
+            }
+            .room-number {
+                min-width: 60px;
+                text-align: center;
+            }
+            .highlight {
+                background-color: #FFEB3B;
+                padding: 0 2px;
+                border-radius: 2px;
+                font-weight: bold;
+            }
+            .announcement-preview {
+                max-height: 120px;
+                overflow: hidden;
+                position: relative;
+            }
+            .announcement-preview::after {
+                content: "";
+                position: absolute;
+                bottom: 0;
+                left: 0;
+                right: 0;
+                height: 30px;
+                background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,1));
+            }
+            .announcement-item {
+                padding: 2px 0;
+                border-bottom: 1px dashed #e2e8f0;
+                cursor: pointer;
+                transition: all 0.2s ease;
+            }
+            .announcement-item:hover {
+                background-color: #f0f9ff;
+                padding-left: 3px;
+            }
+            .announcement-date {
+                font-size: 9px;
+                color: #64748b;
+            }
+            .read-more {
+                cursor: pointer;
+                color: #1E40AF;
+                text-decoration: underline;
+                font-weight: bold;
+                font-size: 10px;
+            }
+            .modal {
+                opacity: 0;
+                visibility: hidden;
+                transition: all 0.3s ease;
+                transform: scale(0.9);
+                position: fixed;
+                inset: 0;
+                z-index: 60;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background-color: rgba(0, 0, 0, 0.7);
+            }
+            .modal.show {
+                opacity: 1;
+                visibility: visible;
+                transform: scale(1);
+            }
+            .error-message {
+                position: fixed;
+                top: 20px;
+                left: 50%;
+                transform: translateX(-50%);
+                color: white;
+                padding: 10px 20px;
+                border-radius: 4px;
+                z-index: 1000;
+                display: none;
+            }
+            .admin-panel {
+                position: fixed;
+                bottom: 20px;
+                right: 20px;
+                z-index: 900;
+            }
+            .fullscreen-btn {
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                z-index: 900;
+            }
+            .data-editor {
+                width: 100%;
+                min-height: 300px;
+                font-family: monospace;
+            }
+            .floor-title-bar {
+                height: 60px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 0 10px;
+                border-bottom: 1px solid #e2e8f0;
+                margin-bottom: 10px;
+            }
+            .password-modal-content {
+                width: 350px;
+                max-width: 90%;
+                background-color: white;
+                border-radius: 8px;
+                box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+            }
+            .pagination-btn {
+                width: 18px;
+                height: 18px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 10px;
+                border-radius: 3px;
+                border: 1px solid #cbd5e1;
+            }
+            .pagination-btn.active {
+                background-color: #1e40af;
+                color: white;
+                border-color: #1e40af;
+            }
+            .ad-item-editor {
+                background-color: #f8fafc;
+                border-radius: 6px;
+                padding: 15px;
+                margin-bottom: 15px;
+                border: 1px solid #e2e8f0;
+            }
+            .ad-type-badge {
+                font-size: 10px;
+                padding: 2px 6px;
+                border-radius: 12px;
+                margin-left: 8px;
+            }
+        }
+    </style>
+</head>
+<body class="m-0 p-0 bg-gray-100 flex justify-center items-center">
+    <div id="errorMessage" class="error-message"></div>
+    
+    <!-- 全屏按钮 -->
+    <div class="fullscreen-btn">
+        <button id="toggleFullscreen" class="bg-blue-600 text-white p-3 rounded-full shadow-lg hover:bg-blue-700 transition-colors">
+            <i class="fa fa-expand"></i>
+        </button>
+    </div>
+    
+    <!-- 管理员面板按钮 -->
+    <div class="admin-panel">
+        <button id="adminToggle" class="bg-red-600 text-white p-3 rounded-full shadow-lg hover:bg-red-700 transition-colors">
+            <i class="fa fa-cog"></i>
+        </button>
+    </div>
+    
+    <!-- 密码验证弹窗 -->
+    <div id="passwordModal" class="modal">
+        <div class="password-modal-content">
+            <div class="p-5 border-b flex justify-between items-center">
+                <h3 class="text-xl font-bold text-blue-800">管理员验证</h3>
+                <button id="closePasswordModal" class="text-gray-500 hover:text-gray-700">
+                    <i class="fa fa-times text-xl"></i>
+                </button>
+            </div>
+            <div class="p-5">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">请输入管理员密码</label>
+                    <input type="password" id="verifyPassword" class="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="密码：admin">
+                </div>
+                <div class="text-center">
+                    <button id="verifyBtn" class="bg-blue-800 text-white px-6 py-2 rounded hover:bg-blue-700 transition-colors">
+                        验证
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 管理员编辑面板 -->
+    <div id="adminPanel" class="modal">
+        <div class="bg-white rounded-lg shadow-xl w-[800px] max-w-full max-h-[90vh] overflow-y-auto">
+            <div class="p-5 border-b flex justify-between items-center">
+                <h3 class="text-xl font-bold text-blue-800">数据管理</h3>
+                <button id="closeAdminPanel" class="text-gray-500 hover:text-gray-700">
+                    <i class="fa fa-times text-xl"></i>
+                </button>
+            </div>
+            <div class="p-5">
+                <!-- 数据类型选择 -->
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">选择数据类型</label>
+                    <select id="dataType" class="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="floors">楼层信息</option>
+                        <option value="announcements">公告信息</option>
+                        <option value="ads">广告信息</option>
+                    </select>
+                </div>
+                
+                <!-- 广告项编辑区域 -->
+                <div id="adItemsEditor" class="mb-6 hidden">
+                    <h4 class="font-medium text-gray-700 mb-3">广告项设置</h4>
+                    <div id="adItemsContainer">
+                        <!-- 广告项将动态生成 -->
+                    </div>
+                    <div class="mt-4 flex justify-between">
+                        <button id="addAdItem" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 transition-colors text-sm">
+                            <i class="fa fa-plus mr-1"></i> 添加广告项
+                        </button>
+                        <button id="applyAdSettings" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 transition-colors text-sm">
+                            应用设置
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- 数据编辑区域 -->
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">数据内容 (JSON格式)</label>
+                    <textarea id="dataEditor" class="data-editor border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                    <p class="text-xs text-gray-500 mt-1">请确保JSON格式正确，否则可能导致系统异常</p>
+                </div>
+                
+                <!-- 操作按钮 -->
+                <div class="flex space-x-3">
+                    <button id="saveData" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 transition-colors">
+                        保存数据
+                    </button>
+                    <button id="resetData" class="bg-yellow-500 text-white px-4 py-2 rounded hover:bg-yellow-600 transition-colors">
+                        恢复默认
+                    </button>
+                    <button id="exportData" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 transition-colors">
+                        导出数据
+                    </button>
+                    <button id="importData" class="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700 transition-colors">
+                        导入数据
+                    </button>
+                    <input type="file" id="importFile" accept=".json" class="hidden">
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="page-container bg-white shadow-lg relative">
+        <!-- 左侧区域：公告 + 搜索 -->
+        <div class="left-panel h-full bg-gray-50 border-r border-gray-200 float-left p-4">
+            <!-- 公告区域 -->
+            <div class="mb-6">
+                <h3 class="text-lg font-bold text-blue-800 mb-3 flex items-center">
+                    <i class="fa fa-bullhorn mr-1"></i>公告
+                </h3>
+                <div class="bg-white p-3 rounded shadow-sm text-xs h-[55%] overflow-y-auto">
+                    <!-- 最新公告 -->
+                    <div id="latestAnnouncement" class="mb-4 pb-4 border-b">
+                        <div class="announcement-header font-medium mb-1"></div>
+                        <div class="announcement-date mb-2"></div>
+                        <div class="announcement-preview" id="announcementPreview"></div>
+                        <div class="text-right mt-2">
+                            <span class="read-more" id="readMoreBtn">更多 <i class="fa fa-external-link"></i></span>
+                        </div>
+                    </div>
+                    
+                    <!-- 其他公告列表 -->
+                    <div id="otherAnnouncements" class="space-y-3">
+                        <!-- 其他公告将动态生成 -->
+                    </div>
+                    
+                    <!-- 分页控件 -->
+                    <div id="pagination" class="flex justify-center mt-4 space-x-1 hidden">
+                        <!-- 页码将动态生成 -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- 搜索楼层功能 -->
+            <div>
+                <h3 class="text-lg font-bold text-blue-800 mb-3 flex items-center">
+                    <i class="fa fa-search mr-1"></i>搜索楼层
+                </h3>
+                <div class="bg-white p-3 rounded shadow-sm">
+                    <div class="flex mb-3">
+                        <input type="text" id="searchInput" placeholder="输入楼层/公司..." class="w-full text-xs border border-gray-300 rounded-l px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500">
+                        <button id="searchBtn" class="bg-blue-800 text-white text-xs px-2 rounded-r hover:bg-blue-700">
+                            搜
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-1 gap-2" id="floorButtonsContainer">
+                        <!-- 楼层按钮将动态生成 -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右侧区域：广告位 + 楼层显示 -->
+        <div class="right-panel h-full float-right">
+            <!-- 广告位 -->
+            <div class="ad-area bg-gray-100 relative overflow-hidden">
+                <div id="adContainer"></div>
+                <div class="absolute bottom-3 right-3 flex space-x-1.5" id="adDotsContainer"></div>
+            </div>
+
+            <!-- 楼层显示区域 -->
+            <div class="floor-area bg-white p-6">
+                <!-- "楼层信息"标题栏 - 固定在上方 -->
+                <div class="floor-title-bar">
+                    <h3 class="text-xl font-bold text-blue-800 flex items-center">
+                        <i class="fa fa-building mr-2"></i>楼层信息
+                    </h3>
+                    <button id="scrollToggle" class="text-xs bg-blue-800 text-white px-3 py-1 rounded hover:bg-blue-700">
+                        暂停滚动
+                    </button>
+                </div>
+                
+                <!-- 滚动区域 - 位于标题下方 -->
+                <div class="scroll-container">
+                    <div id="floorScroll" class="floor-scroll">
+                        <div id="originalFloors"></div>
+                        <div id="cloneFloors"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 公告详情弹窗 -->
+    <div id="announcementModal" class="modal">
+        <div class="bg-white rounded-lg shadow-xl w-[600px] max-w-full max-h-[80vh] overflow-y-auto">
+            <div class="p-5 border-b flex justify-between items-center">
+                <h3 class="text-xl font-bold text-blue-800" id="modalHeader">公告详情</h3>
+                <button id="closeAnnouncementModal" class="text-gray-500 hover:text-gray-700">
+                    <i class="fa fa-times text-xl"></i>
+                </button>
+            </div>
+            <div id="modalContent" class="p-5 text-sm"></div>
+            <div class="p-4 border-t bg-gray-50 flex justify-between items-center">
+                <div class="text-gray-500 text-sm" id="modalMeta"></div>
+                <button id="closeAnnouncementBtn" class="bg-blue-800 text-white px-4 py-2 rounded hover:bg-blue-700">
+                    关闭
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 搜索结果模态框 -->
+    <div id="searchModal" class="modal hidden">
+        <div class="bg-white rounded-lg shadow-xl w-[500px] max-w-full max-h-[80vh] overflow-y-auto">
+            <div class="p-5 border-b flex justify-between items-center">
+                <h3 class="text-xl font-bold text-blue-800">搜索结果</h3>
+                <button id="closeModal" class="text-gray-500 hover:text-gray-700">
+                    <i class="fa fa-times text-xl"></i>
+                </button>
+            </div>
+            <div id="searchResults" class="p-5"></div>
+            <div class="p-4 border-t bg-gray-50 flex justify-end">
+                <button id="closeBtn" class="bg-blue-800 text-white px-4 py-2 rounded hover:bg-blue-700">
+                    关闭
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 生成12个随机公告
+        function generateRandomAnnouncements() {
+            const titles = [
+                "关于开展消防安全检查的通知",
+                "商场营业时间调整公告",
+                "停车场系统升级通知",
+                "商户招租信息公示",
+                "节日促销活动安排",
+                "电梯维护保养通知",
+                "公共区域清洁服务调整",
+                "商场WiFi系统升级完成",
+                "顾客满意度调查活动",
+                "新商户入驻公告",
+                "节能降耗倡议",
+                "紧急疏散演练通知"
+            ];
+            
+            const contents = [
+                "为确保商场安全运营，将于下周三进行消防安全检查，请各商户配合做好相关准备工作，清理消防通道，检查消防设施。如有疑问，请联系物业安全部。",
+                "因季节变化，商场决定调整营业时间，从下周一起，工作日营业时间为9:30-21:30，周末及节假日为9:00-22:00，请各位顾客知悉。",
+                "本周末将对停车场系统进行升级维护，期间可能影响正常使用，建议顾客选择其他停车方式。升级完成后，将支持无感支付等新功能。",
+                "商场三楼现有部分铺位招租，适合餐饮、零售等业态，租金优惠，欢迎有意者前来咨询。咨询电话：12345678901",
+                "国庆期间，商场将举办大型促销活动，全场商品低至5折，消费满额还有好礼相送。同时，每日还有精彩表演，欢迎广大顾客前来参与。",
+                "为保障电梯安全运行，将于本月底对所有电梯进行维护保养，期间可能暂停部分电梯使用，给您带来不便，敬请谅解。",
+                "为提升清洁服务质量，从下月开始，公共区域清洁频次将增加，每日营业时间前后各进行一次全面清洁，中午增加一次重点区域清洁。",
+                "商场WiFi系统已升级完成，新系统覆盖更广，速度更快，连接名称仍为\"Mall-Free-WiFi\"，无需密码即可连接，欢迎使用。",
+                "为不断提升服务质量，现开展顾客满意度调查活动，参与调查的顾客有机会获得精美礼品一份。调查问卷可在服务台领取或通过商场公众号填写。",
+                "热烈欢迎新商户\"时尚生活\"入驻本商场二楼，主营各类时尚饰品和家居用品，开业期间全场8折优惠，欢迎顾客光临选购。",
+                "为响应国家节能降耗号召，商场将采取一系列节能措施，包括调整公共区域照明亮度、优化空调温度设置等，希望得到各位商户和顾客的理解与支持。",
+                "为提高应急处理能力，将于下周六举行紧急疏散演练，期间可能产生短暂噪音和人流引导，请各位商户和顾客不要惊慌，配合工作人员引导。"
+            ];
+            
+            const issuers = [
+                "成都宏睿利物业管理有限责任公司",
+                "三利广场运营管理部",
+                "商场客服中心",
+                "安全管理办公室"
+            ];
+            
+            const announcements = [];
+            
+            // 生成过去3个月的随机日期
+            for (let i = 0; i < 12; i++) {
+                const now = new Date();
+                const pastDate = new Date(now.setMonth(now.getMonth() - Math.floor(Math.random() * 3)));
+                pastDate.setDate(Math.floor(Math.random() * 28) + 1);
+                
+                const dateStr = `${pastDate.getFullYear()}年${pastDate.getMonth() + 1}月${pastDate.getDate()}日`;
+                
+                announcements.push({
+                    "id": i + 1,
+                    "header": titles[i],
+                    "content": `<p>${contents[i]}</p>`,
+                    "issuer": issuers[Math.floor(Math.random() * issuers.length)],
+                    "date": dateStr
+                });
+            }
+            
+            // 按日期排序，最新的在前
+            return announcements.sort((a, b) => {
+                const dateA = new Date(a.date.replace(/年|月/g, '-').replace('日', ''));
+                const dateB = new Date(b.date.replace(/年|月/g, '-').replace('日', ''));
+                return dateB - dateA;
+            });
+        }
+        
+        // 默认数据 - 首次使用时将初始化到本地存储
+        const defaultData = {
+            floors: [
+                {
+                    "id": "L5",
+                    "number": 5,
+                    "rooms": [
+                        { "id": "504", "name": "西韩医美" },
+                        { "id": "505", "name": "成都漫海沙电子商务有限公司" },
+                        { "id": "505分支", "name": "寰宇智汇科技有限公司" },
+                        { "id": "物业办公", "name": "成都宏睿利物业管理有限责任公司" }
+                    ]
+                },
+                {
+                    "id": "L6",
+                    "number": 6,
+                    "rooms": [
+                        { "id": "601", "name": "成都寰宇智汇科技有限公司" },
+                        { "id": "603", "name": "成都万花宇宙文化传播有限公司" },
+                        { "id": "606", "name": "靖江锐深能源装备有限公司" },
+                        { "id": "609", "name": "成都祥利商务信息咨询有限公司" },
+                        { "id": "610", "name": "成都云道信息技术有限公司" }
+                    ]
+                },
+                {
+                    "id": "L7",
+                    "number": 7,
+                    "rooms": [
+                        { "id": "702", "name": "成都红伞信通科技有限公司" },
+                        { "id": "703", "name": "成都胖柚传媒有限公司" },
+                        { "id": "706", "name": "成都迅云科技集团有限公司" },
+                        { "id": "708", "name": "成都羿扬科技有限责任公司" },
+                        { "id": "718", "name": "成都迅云科技集团有限公司" }
+                    ]
+                },
+                {
+                    "id": "L8",
+                    "number": 8,
+                    "rooms": [
+                        { "id": "806", "name": "中冶建设高新工程技术有限责任公司" },
+                        { "id": "807", "name": "成都新一科技有限公司" },
+                        { "id": "809", "name": "万泽时代科技有限公司" },
+                        { "id": "810", "name": "成都痞克创意科技有限公司" },
+                        { "id": "811", "name": "方雷.炬量家族财富办公室" }
+                    ]
+                }
+            ],
+            announcements: generateRandomAnnouncements(),
+            ads: [
+                {
+                    "type": "image",
+                    "url": "https://picsum.photos/1200/800?random=1",
+                    "alt": "三利广场活动宣传图",
+                    "duration": 5 // 播放时间（秒）
+                },
+                {
+                    "type": "video",
+                    "url": "https://samplelib.com/lib/preview/mp4/sample-5s.mp4",
+                    "alt": "三利广场宣传视频",
+                    "duration": 10 // 播放时间（秒）
+                },
+                {
+                    "type": "image",
+                    "url": "https://picsum.photos/1200/800?random=2",
+                    "alt": "三利广场环境图",
+                    "duration": 7 // 播放时间（秒）
+                }
+            ]
+        };
+
+        // 全局变量
+        let announcementsData = [];
+        let adsData = [];
+        let floorsData = [];
+        let isAuthenticated = false; // 用于跟踪管理员是否已通过身份验证
+        let currentPage = 1;
+        const itemsPerPage = 4;
+        
+        // 滚动参数
+        let scrollPosition = 0;
+        let isScrolling = true;
+        const scrollSpeed = 0.8;
+        let floorHeight = 0;
+        
+        // 广告轮播参数
+        let currentAd = 0;
+        let adTimer = null;
+        let videoEndedHandler = null; // 存储视频结束事件处理器
+        
+        // 全屏状态
+        let isFullscreen = false;
+
+        document.addEventListener('DOMContentLoaded', function() {
+            // 初始化本地存储数据
+            initLocalStorage();
+            
+            // 从本地存储加载数据
+            loadFromLocalStorage();
+            
+            // 初始化页面
+            initAnnouncements();
+            initAds();
+            initFloors();
+            initFloorButtons();
+            setupEventListeners();
+            setupAdminPanel();
+            
+            // 启动滚动动画
+            animateScroll();
+            
+            // 启动广告轮播
+            startAdRotation();
+            
+            // 监听全屏状态变化
+            document.addEventListener('fullscreenchange', updateFullscreenUI);
+            document.addEventListener('webkitfullscreenchange', updateFullscreenUI);
+            document.addEventListener('mozfullscreenchange', updateFullscreenUI);
+            document.addEventListener('msfullscreenchange', updateFullscreenUI);
+        });
+
+        // 初始化本地存储 - 如果没有数据则设置默认数据
+        function initLocalStorage() {
+            if (!localStorage.getItem('floorSystemData')) {
+                localStorage.setItem('floorSystemData', JSON.stringify(defaultData));
+            }
+        }
+
+        // 从本地存储加载数据
+        function loadFromLocalStorage() {
+            try {
+                const storedData = JSON.parse(localStorage.getItem('floorSystemData') || '{}');
+                floorsData = storedData.floors || defaultData.floors;
+                announcementsData = storedData.announcements || defaultData.announcements;
+                
+                // 加载广告数据，如果没有duration属性则添加默认值
+                adsData = (storedData.ads || defaultData.ads).map(ad => {
+                    // 为没有duration属性的广告添加默认值
+                    if (ad.duration === undefined) {
+                        return {
+                            ...ad,
+                            duration: ad.type === 'image' ? 5 : 10
+                        };
+                    }
+                    return ad;
+                });
+            } catch (error) {
+                showErrorMessage('数据加载失败，使用默认数据');
+                console.error('加载本地存储失败:', error);
+                // 使用默认数据
+                floorsData = defaultData.floors;
+                announcementsData = defaultData.announcements;
+                adsData = defaultData.ads;
+            }
+        }
+
+        // 保存数据到本地存储
+        function saveToLocalStorage() {
+            try {
+                const data = {
+                    floors: floorsData,
+                    announcements: announcementsData,
+                    ads: adsData
+                };
+                localStorage.setItem('floorSystemData', JSON.stringify(data));
+                return true;
+            } catch (error) {
+                showErrorMessage('数据保存失败');
+                console.error('保存到本地存储失败:', error);
+                return false;
+            }
+        }
+
+        // 初始化公告区域
+        function initAnnouncements() {
+            // 确保公告已按日期排序
+            announcementsData.sort((a, b) => {
+                const dateA = new Date(a.date.replace(/年|月/g, '-').replace('日', ''));
+                const dateB = new Date(b.date.replace(/年|月/g, '-').replace('日', ''));
+                return dateB - dateA;
+            });
+            
+            // 显示最新公告
+            if (announcementsData.length > 0) {
+                const latest = announcementsData[0];
+                document.querySelector('.announcement-header').textContent = latest.header;
+                document.querySelector('.announcement-date').textContent = latest.date;
+                
+                // 创建简介 - 取前100个字符
+                const fullContent = latest.content.replace(/<[^>]*>?/gm, ''); // 去除HTML标签
+                const previewContent = fullContent.length > 100 
+                    ? fullContent.substring(0, 100) + '...' 
+                    : fullContent;
+                
+                document.getElementById('announcementPreview').textContent = previewContent;
+                
+                // 设置"更多"按钮点击事件
+                document.getElementById('readMoreBtn').onclick = () => {
+                    showAnnouncementDetails(latest);
+                };
+            }
+            
+            // 显示其他公告和分页
+            renderAnnouncementsPage(currentPage);
+        }
+
+        // 渲染指定页的公告
+        function renderAnnouncementsPage(page) {
+            const otherAnnouncementsContainer = document.getElementById('otherAnnouncements');
+            const paginationContainer = document.getElementById('pagination');
+            
+            // 清空容器
+            otherAnnouncementsContainer.innerHTML = '';
+            paginationContainer.innerHTML = '';
+            
+            // 计算总页数 (排除第一个最新公告)
+            const totalItems = Math.max(0, announcementsData.length - 1);
+            const totalPages = Math.ceil(totalItems / itemsPerPage);
+            
+            // 更新当前页
+            currentPage = Math.min(Math.max(1, page), totalPages || 1);
+            
+            // 计算当前页要显示的公告
+            const startIndex = (currentPage - 1) * itemsPerPage + 1; // +1 跳过最新公告
+            const endIndex = Math.min(startIndex + itemsPerPage, announcementsData.length);
+            
+            // 显示当前页的公告
+            for (let i = startIndex; i < endIndex; i++) {
+                const announcement = announcementsData[i];
+                const announcementItem = document.createElement('div');
+                announcementItem.className = 'announcement-item';
+                
+                // 截断标题
+                const shortTitle = announcement.header.length > 20 
+                    ? announcement.header.substring(0, 20) + '...' 
+                    : announcement.header;
+                
+                announcementItem.innerHTML = `
+                    <div class="font-medium">${shortTitle}</div>
+                    <div class="announcement-date">${announcement.date}</div>
+                `;
+                
+                // 添加点击事件
+                announcementItem.addEventListener('click', () => {
+                    showAnnouncementDetails(announcement);
+                });
+                
+                otherAnnouncementsContainer.appendChild(announcementItem);
+            }
+            
+            // 显示分页控件 (如果超过1页)
+            if (totalPages > 1) {
+                paginationContainer.classList.remove('hidden');
+                
+                // 添加"上一页"按钮
+                const prevBtn = document.createElement('button');
+                prevBtn.className = `pagination-btn ${currentPage === 1 ? 'opacity-50 cursor-not-allowed' : ''}`;
+                prevBtn.innerHTML = '<i class="fa fa-angle-left text-xs"></i>';
+                prevBtn.addEventListener('click', () => {
+                    if (currentPage > 1) {
+                        renderAnnouncementsPage(currentPage - 1);
+                    }
+                });
+                paginationContainer.appendChild(prevBtn);
+                
+                // 添加页码按钮
+                for (let i = 1; i <= totalPages; i++) {
+                    const pageBtn = document.createElement('button');
+                    pageBtn.className = `pagination-btn ${i === currentPage ? 'active' : ''}`;
+                    pageBtn.textContent = i;
+                    pageBtn.addEventListener('click', () => {
+                        renderAnnouncementsPage(i);
+                    });
+                    paginationContainer.appendChild(pageBtn);
+                }
+                
+                // 添加"下一页"按钮
+                const nextBtn = document.createElement('button');
+                nextBtn.className = `pagination-btn ${currentPage === totalPages ? 'opacity-50 cursor-not-allowed' : ''}`;
+                nextBtn.innerHTML = '<i class="fa fa-angle-right text-xs"></i>';
+                nextBtn.addEventListener('click', () => {
+                    if (currentPage < totalPages) {
+                        renderAnnouncementsPage(currentPage + 1);
+                    }
+                });
+                paginationContainer.appendChild(nextBtn);
+            } else {
+                paginationContainer.classList.add('hidden');
+            }
+        }
+
+        // 显示公告详情
+        function showAnnouncementDetails(announcement) {
+            document.getElementById('modalHeader').textContent = announcement.header;
+            document.getElementById('modalContent').innerHTML = announcement.content;
+            document.getElementById('modalMeta').textContent = `${announcement.issuer} · ${announcement.date}`;
+            document.getElementById('announcementModal').classList.add('show');
+            isScrolling = false;
+            document.getElementById('scrollToggle').textContent = '继续滚动';
+        }
+
+        function initAds() {
+            const adContainer = document.getElementById('adContainer');
+            const dotsContainer = document.getElementById('adDotsContainer');
+            
+            // 清空容器
+            adContainer.innerHTML = '';
+            dotsContainer.innerHTML = '';
+            
+            // 添加广告内容
+            adsData.forEach((ad, index) => {
+                const slide = document.createElement('div');
+                slide.className = `ad-slide absolute inset-0 ${index === 0 ? '' : 'hidden'}`;
+                slide.dataset.index = index;
+                
+                if (ad.type === 'image') {
+                    slide.innerHTML = `<img src="${ad.url}" class="ad-item" alt="${ad.alt}">`;
+                } else if (ad.type === 'video') {
+                    slide.innerHTML = `
+                        <video class="ad-item" muted playsinline>
+                            <source src="${ad.url}" type="video/mp4">
+                        </video>
+                    `;
+                }
+                
+                adContainer.appendChild(slide);
+                
+                // 添加指示点
+                const dot = document.createElement('span');
+                dot.className = `ad-dot w-2.5 h-2.5 rounded-full bg-white ${index === 0 ? 'opacity-100' : 'opacity-50'}`;
+                dot.addEventListener('click', () => {
+                    currentAd = index;
+                    showAd(currentAd);
+                    resetAdTimer();
+                });
+                dotsContainer.appendChild(dot);
+            });
+        }
+
+        // 渲染广告项编辑界面
+        function renderAdItemsEditor() {
+            const container = document.getElementById('adItemsContainer');
+            container.innerHTML = '';
+            
+            adsData.forEach((ad, index) => {
+                const adItemEditor = document.createElement('div');
+                adItemEditor.className = 'ad-item-editor';
+                
+                // 广告类型标签样式
+                const typeClass = ad.type === 'image' ? 'bg-green-100 text-green-800' : 'bg-purple-100 text-purple-800';
+                
+                adItemEditor.innerHTML = `
+                    <div class="flex justify-between items-center mb-3">
+                        <div>
+                            <strong>广告项 ${index + 1}</strong>
+                            <span class="ad-type-badge ${typeClass}">${ad.type === 'image' ? '图片' : '视频'}</span>
+                        </div>
+                        <button class="delete-ad-item text-red-500 hover:text-red-700" data-index="${index}">
+                            <i class="fa fa-trash"></i>
+                        </button>
+                    </div>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+                        <div>
+                            <label class="block text-xs text-gray-600 mb-1">广告类型</label>
+                            <select class="ad-type w-full border border-gray-300 rounded-md px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" data-index="${index}">
+                                <option value="image" ${ad.type === 'image' ? 'selected' : ''}>图片</option>
+                                <option value="video" ${ad.type === 'video' ? 'selected' : ''}>视频</option>
+                            </select>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-xs text-gray-600 mb-1">播放时间 (秒)</label>
+                            <input type="number" class="ad-duration w-full border border-gray-300 rounded-md px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" 
+                                   data-index="${index}" value="${ad.duration || (ad.type === 'image' ? 5 : 10)}" min="1">
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="block text-xs text-gray-600 mb-1">资源URL</label>
+                        <input type="text" class="ad-url w-full border border-gray-300 rounded-md px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" 
+                               data-index="${index}" value="${ad.url || ''}">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-xs text-gray-600 mb-1">描述文字</label>
+                        <input type="text" class="ad-alt w-full border border-gray-300 rounded-md px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" 
+                               data-index="${index}" value="${ad.alt || ''}">
+                    </div>
+                `;
+                
+                container.appendChild(adItemEditor);
+            });
+            
+            // 添加删除广告项事件监听
+            document.querySelectorAll('.delete-ad-item').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const index = parseInt(this.dataset.index);
+                    if (confirm(`确定要删除第 ${index + 1} 个广告项吗？`)) {
+                        adsData.splice(index, 1);
+                        renderAdItemsEditor();
+                        updateAdDataEditor();
+                    }
+                });
+            });
+            
+            // 添加广告类型变更事件监听
+            document.querySelectorAll('.ad-type').forEach(select => {
+                select.addEventListener('change', function() {
+                    const index = parseInt(this.dataset.index);
+                    adsData[index].type = this.value;
+                    renderAdItemsEditor(); // 重新渲染以更新默认时长
+                    updateAdDataEditor();
+                });
+            });
+            
+            // 添加其他输入框变更事件监听
+            document.querySelectorAll('.ad-duration, .ad-url, .ad-alt').forEach(input => {
+                input.addEventListener('change', function() {
+                    const index = parseInt(this.dataset.index);
+                    const field = this.className.includes('ad-duration') ? 'duration' :
+                                  this.className.includes('ad-url') ? 'url' : 'alt';
+                    
+                    adsData[index][field] = this.className.includes('ad-duration') ? 
+                                           parseInt(this.value) : this.value;
+                    updateAdDataEditor();
+                });
+            });
+        }
+
+        // 更新广告数据编辑器
+        function updateAdDataEditor() {
+            document.getElementById('dataEditor').value = JSON.stringify(adsData, null, 2);
+        }
+
+        // 显示指定广告
+        function showAd(index) {
+            // 移除之前视频的事件监听
+            if (videoEndedHandler) {
+                const prevVideo = document.querySelector(`.ad-slide[data-index="${currentAd}"] video`);
+                if (prevVideo) {
+                    prevVideo.removeEventListener('ended', videoEndedHandler);
+                }
+                videoEndedHandler = null;
+            }
+            
+            // 隐藏所有广告
+            document.querySelectorAll('.ad-slide').forEach(slide => {
+                slide.classList.add('hidden');
+            });
+            
+            // 重置所有指示点
+            document.querySelectorAll('.ad-dot').forEach(dot => {
+                dot.classList.remove('opacity-100');
+                dot.classList.add('opacity-50');
+            });
+            
+            // 显示当前广告
+            const currentSlide = document.querySelector(`.ad-slide[data-index="${index}"]`);
+            if (currentSlide) {
+                currentSlide.classList.remove('hidden');
+                
+                // 获取当前广告数据
+                const currentAdData = adsData[index];
+                
+                // 如果是视频，设置事件监听并开始播放
+                const video = currentSlide.querySelector('video');
+                if (video) {
+                    // 创建视频结束事件处理器
+                    videoEndedHandler = function() {
+                        // 视频结束后切换到下一个广告
+                        currentAd = (currentAd + 1) % adsData.length;
+                        showAd(currentAd);
+                        resetAdTimer();
+                    };
+                    
+                    // 添加事件监听
+                    video.addEventListener('ended', videoEndedHandler);
+                    
+                    // 重置视频并播放
+                    video.currentTime = 0;
+                    video.play().catch(error => {
+                        console.error('视频播放失败:', error);
+                        // 播放失败时自动切换到下一个广告
+                        setTimeout(() => {
+                            currentAd = (currentAd + 1) % adsData.length;
+                            showAd(currentAd);
+                            resetAdTimer();
+                        }, 3000);
+                    });
+                }
+            }
+            
+            // 激活当前指示点
+            const dots = document.querySelectorAll('.ad-dot');
+            if (dots[index]) {
+                dots[index].classList.remove('opacity-50');
+                dots[index].classList.add('opacity-100');
+            }
+        }
+
+        // 开始广告轮播
+        function startAdRotation() {
+            // 清除现有定时器
+            if (adTimer) {
+                clearTimeout(adTimer);
+            }
+            
+            const currentAdData = adsData[currentAd];
+            if (!currentAdData) return;
+            
+            // 根据广告类型设置不同的切换逻辑
+            // 对于视频，我们同时设置定时器和监听结束事件，取较早发生的那个
+            const duration = currentAdData.duration * 1000; // 转换为毫秒
+            
+            adTimer = setTimeout(() => {
+                // 定时器触发，切换到下一个广告
+                currentAd = (currentAd + 1) % adsData.length;
+                showAd(currentAd);
+                startAdRotation();
+            }, duration);
+        }
+
+        // 重置广告定时器
+        function resetAdTimer() {
+            if (adTimer) {
+                clearTimeout(adTimer);
+            }
+            startAdRotation();
+        }
+
+        function initFloors() {
+            const originalFloors = document.getElementById('originalFloors');
+            originalFloors.innerHTML = '';
+            
+            floorsData.forEach(floor => {
+                const floorCard = document.createElement('div');
+                floorCard.className = 'floor-card bg-blue-50 p-5 rounded-lg mb-6 shadow-sm';
+                floorCard.setAttribute('data-floor', floor.id);
+                
+                let roomsHTML = '';
+                floor.rooms.forEach(room => {
+                    roomsHTML += `
+                        <li class="flex items-center pb-3 border-b border-blue-100 last:border-0 last:pb-0" data-room="${room.id}">
+                            <span class="room-number font-medium bg-blue-100 text-blue-800 px-2 py-1 rounded text-sm">${room.id}</span>
+                            <span class="ml-4">${room.name}</span>
+                        </li>
+                    `;
+                });
+                
+                floorCard.innerHTML = `
+                    <div class="flex items-center mb-4">
+                        <div class="w-10 h-10 rounded-full bg-blue-800 text-white flex items-center justify-center text-lg font-bold mr-3">${floor.number}</div>
+                        <h4 class="font-bold text-blue-800 text-xl">${floor.id} 楼层</h4>
+                    </div>
+                    <ul class="space-y-3 text-base">
+                        ${roomsHTML}
+                    </ul>
+                `;
+                
+                originalFloors.appendChild(floorCard);
+            });
+            
+            // 更新克隆内容
+            const cloneFloors = document.getElementById('cloneFloors');
+            cloneFloors.innerHTML = originalFloors.innerHTML;
+            
+            // 更新楼层高度
+            floorHeight = originalFloors.offsetHeight;
+        }
+
+        function initFloorButtons() {
+            const container = document.getElementById('floorButtonsContainer');
+            container.innerHTML = '';
+            
+            floorsData.forEach(floor => {
+                const button = document.createElement('button');
+                button.className = 'bg-blue-100 hover:bg-blue-200 text-blue-800 py-1 px-2 rounded text-sm transition-colors';
+                button.textContent = `${floor.id} 楼层`;
+                button.addEventListener('click', () => {
+                    scrollToFloor(floor.id);
+                });
+                container.appendChild(button);
+            });
+        }
+
+        // 滚动到指定楼层
+        function scrollToFloor(floorId) {
+            const floorElement = document.querySelector(`.floor-card[data-floor="${floorId}"]`);
+            if (floorElement) {
+                // 获取元素在原始容器中的位置
+                const originalPosition = floorElement.offsetTop;
+                // 获取当前滚动位置
+                const currentScroll = scrollPosition % floorHeight;
+                // 计算目标滚动位置
+                scrollPosition = scrollPosition - currentScroll + originalPosition - 50;
+                isScrolling = true;
+                document.getElementById('scrollToggle').textContent = '暂停滚动';
+            }
+        }
+
+        // 滚动动画
+        function animateScroll() {
+            if (isScrolling && floorHeight > 0) {
+                const scrollContainer = document.querySelector('.scroll-container');
+                scrollPosition += scrollSpeed;
+                
+                // 当滚动超过一个完整高度时，重置位置（实现无缝滚动）
+                if (scrollPosition >= floorHeight) {
+                    scrollPosition = 0;
+                }
+                
+                document.getElementById('floorScroll').style.transform = `translateY(-${scrollPosition}px)`;
+            }
+            
+            requestAnimationFrame(animateScroll);
+        }
+
+        // 全屏切换功能
+        function toggleFullscreen() {
+            const pageContainer = document.querySelector('.page-container');
+            const fullscreenBtn = document.getElementById('toggleFullscreen');
+            
+            // 检查是否已经是全屏状态
+            if (!document.fullscreenElement && 
+                !document.webkitFullscreenElement && 
+                !document.mozFullScreenElement && 
+                !document.msFullscreenElement) {
+                
+                // 进入全屏
+                if (pageContainer.requestFullscreen) {
+                    pageContainer.requestFullscreen();
+                } else if (pageContainer.webkitRequestFullscreen) {
+                    pageContainer.webkitRequestFullscreen();
+                } else if (pageContainer.mozRequestFullScreen) {
+                    pageContainer.mozRequestFullScreen();
+                } else if (pageContainer.msRequestFullscreen) {
+                    pageContainer.msRequestFullscreen();
+                }
+                
+                isFullscreen = true;
+                fullscreenBtn.innerHTML = '<i class="fa fa-compress"></i>';
+                showSuccessMessage('已进入全屏模式，按ESC键退出');
+            } else {
+                // 退出全屏
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                } else if (document.webkitExitFullscreen) {
+                    document.webkitExitFullscreen();
+                } else if (document.mozCancelFullScreen) {
+                    document.mozCancelFullScreen();
+                } else if (document.msExitFullscreen) {
+                    document.msExitFullscreen();
+                }
+                
+                isFullscreen = false;
+                fullscreenBtn.innerHTML = '<i class="fa fa-expand"></i>';
+                showSuccessMessage('已退出全屏模式');
+            }
+        }
+        
+        // 更新全屏状态UI
+        function updateFullscreenUI() {
+            const fullscreenBtn = document.getElementById('toggleFullscreen');
+            
+            if (document.fullscreenElement || 
+                document.webkitFullscreenElement || 
+                document.mozFullScreenElement || 
+                document.msFullscreenElement) {
+                // 处于全屏状态
+                isFullscreen = true;
+                fullscreenBtn.innerHTML = '<i class="fa fa-compress"></i>';
+            } else {
+                // 不处于全屏状态
+                isFullscreen = false;
+                fullscreenBtn.innerHTML = '<i class="fa fa-expand"></i>';
+            }
+        }
+
+        // 显示错误消息
+        function showErrorMessage(message) {
+            const errorElement = document.getElementById('errorMessage');
+            errorElement.textContent = message;
+            errorElement.style.backgroundColor = '#dc2626';
+            errorElement.style.display = 'block';
+            
+            setTimeout(() => {
+                errorElement.style.display = 'none';
+            }, 3000);
+        }
+
+        // 显示成功消息
+        function showSuccessMessage(message) {
+            const errorElement = document.getElementById('errorMessage');
+            errorElement.textContent = message;
+            errorElement.style.backgroundColor = '#16a34a';
+            errorElement.style.display = 'block';
+            
+            setTimeout(() => {
+                errorElement.style.display = 'none';
+            }, 2000);
+        }
+
+        // 设置事件监听器
+        function setupEventListeners() {
+            // 全屏按钮事件
+            document.getElementById('toggleFullscreen').addEventListener('click', toggleFullscreen);
+            
+            // 滚动控制按钮
+            document.getElementById('scrollToggle').addEventListener('click', function() {
+                isScrolling = !isScrolling;
+                this.textContent = isScrolling ? '暂停滚动' : '继续滚动';
+            });
+            
+            // 搜索按钮
+            document.getElementById('searchBtn').addEventListener('click', performSearch);
+            
+            // 搜索输入框回车事件
+            document.getElementById('searchInput').addEventListener('keypress', function(e) {
+                if (e.key === 'Enter') {
+                    performSearch();
+                }
+            });
+            
+            // 关闭公告详情弹窗
+            document.getElementById('closeAnnouncementModal').addEventListener('click', function() {
+                document.getElementById('announcementModal').classList.remove('show');
+                isScrolling = true;
+                document.getElementById('scrollToggle').textContent = '暂停滚动';
+            });
+            
+            document.getElementById('closeAnnouncementBtn').addEventListener('click', function() {
+                document.getElementById('announcementModal').classList.remove('show');
+                isScrolling = true;
+                document.getElementById('scrollToggle').textContent = '暂停滚动';
+            });
+            
+            // 关闭搜索结果弹窗
+            document.getElementById('closeModal').addEventListener('click', function() {
+                document.getElementById('searchModal').classList.remove('show');
+                isScrolling = true;
+                document.getElementById('scrollToggle').textContent = '暂停滚动';
+            });
+            
+            document.getElementById('closeBtn').addEventListener('click', function() {
+                document.getElementById('searchModal').classList.remove('show');
+                isScrolling = true;
+                document.getElementById('scrollToggle').textContent = '暂停滚动';
+            });
+            
+            // 管理员面板切换按钮
+            document.getElementById('adminToggle').addEventListener('click', function() {
+                if (isAuthenticated) {
+                    document.getElementById('adminPanel').classList.add('show');
+                } else {
+                    document.getElementById('passwordModal').classList.add('show');
+                    document.getElementById('verifyPassword').focus();
+                }
+            });
+            
+            // 关闭密码弹窗
+            document.getElementById('closePasswordModal').addEventListener('click', function() {
+                document.getElementById('passwordModal').classList.remove('show');
+                document.getElementById('verifyPassword').value = '';
+            });
+            
+            // 关闭管理员面板
+            document.getElementById('closeAdminPanel').addEventListener('click', function() {
+                document.getElementById('adminPanel').classList.remove('show');
+            });
+            
+            // 验证密码
+            document.getElementById('verifyBtn').addEventListener('click', function() {
+                const password = document.getElementById('verifyPassword').value;
+                // 简单验证，实际应用中应该使用更安全的验证方式
+                if (password === 'admin') {
+                    isAuthenticated = true;
+                    document.getElementById('passwordModal').classList.remove('show');
+                    document.getElementById('adminPanel').classList.add('show');
+                    document.getElementById('verifyPassword').value = '';
+                    // 加载当前选中的数据类型
+                    loadDataForEditing();
+                } else {
+                    showErrorMessage('密码错误，请重试');
+                }
+            });
+            
+            // 数据类型选择变化
+            document.getElementById('dataType').addEventListener('change', function() {
+                const dataType = this.value;
+                // 显示或隐藏广告项编辑区域
+                if (dataType === 'ads') {
+                    document.getElementById('adItemsEditor').classList.remove('hidden');
+                    renderAdItemsEditor();
+                } else {
+                    document.getElementById('adItemsEditor').classList.add('hidden');
+                }
+                loadDataForEditing();
+            });
+            
+            // 添加广告项
+            document.getElementById('addAdItem').addEventListener('click', function() {
+                // 添加新的图片广告作为默认
+                adsData.push({
+                    "type": "image",
+                    "url": "https://picsum.photos/1200/800?random=new",
+                    "alt": "新广告图片",
+                    "duration": 5
+                });
+                renderAdItemsEditor();
+                updateAdDataEditor();
+            });
+            
+            // 应用广告设置
+            document.getElementById('applyAdSettings').addEventListener('click', function() {
+                // 验证所有广告项
+                let isValid = true;
+                adsData.forEach((ad, index) => {
+                    if (!ad.url || ad.url.trim() === '') {
+                        showErrorMessage(`第 ${index + 1} 个广告项的URL不能为空`);
+                        isValid = false;
+                    }
+                    if (!ad.duration || ad.duration < 1) {
+                        showErrorMessage(`第 ${index + 1} 个广告项的播放时间必须大于0`);
+                        isValid = false;
+                    }
+                });
+                
+                if (isValid) {
+                    initAds();
+                    resetAdTimer();
+                    saveToLocalStorage();
+                    showSuccessMessage('广告设置已应用');
+                }
+            });
+            
+            // 保存数据
+            document.getElementById('saveData').addEventListener('click', function() {
+                try {
+                    const dataType = document.getElementById('dataType').value;
+                    const data = JSON.parse(document.getElementById('dataEditor').value);
+                    
+                    if (dataType === 'floors') {
+                        floorsData = data;
+                        initFloors();
+                        initFloorButtons();
+                    } else if (dataType === 'announcements') {
+                        announcementsData = data;
+                        initAnnouncements();
+                    } else if (dataType === 'ads') {
+                        adsData = data;
+                        initAds();
+                        renderAdItemsEditor();
+                        resetAdTimer();
+                    }
+                    
+                    if (saveToLocalStorage()) {
+                        showSuccessMessage('数据保存成功');
+                    }
+                } catch (error) {
+                    showErrorMessage('JSON格式错误，请检查');
+                    console.error('保存数据错误:', error);
+                }
+            });
+            
+            // 恢复默认数据
+            document.getElementById('resetData').addEventListener('click', function() {
+                if (confirm('确定要恢复默认数据吗？当前数据将被覆盖！')) {
+                    const dataType = document.getElementById('dataType').value;
+                    
+                    if (dataType === 'floors') {
+                        floorsData = defaultData.floors;
+                        initFloors();
+                        initFloorButtons();
+                    } else if (dataType === 'announcements') {
+                        announcementsData = defaultData.announcements;
+                        initAnnouncements();
+                    } else if (dataType === 'ads') {
+                        adsData = defaultData.ads;
+                        initAds();
+                        renderAdItemsEditor();
+                        resetAdTimer();
+                    }
+                    
+                    document.getElementById('dataEditor').value = JSON.stringify(
+                        dataType === 'floors' ? floorsData : 
+                        dataType === 'announcements' ? announcementsData : adsData, 
+                        null, 2
+                    );
+                    
+                    if (saveToLocalStorage()) {
+                        showSuccessMessage('已恢复默认数据');
+                    }
+                }
+            });
+            
+            // 导出数据
+            document.getElementById('exportData').addEventListener('click', function() {
+                const dataType = document.getElementById('dataType').value;
+                const data = dataType === 'floors' ? floorsData : 
+                             dataType === 'announcements' ? announcementsData : adsData;
+                             
+                const dataStr = JSON.stringify(data, null, 2);
+                const dataBlob = new Blob([dataStr], { type: 'application/json' });
+                const url = URL.createObjectURL(dataBlob);
+                
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${dataType}_data.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            });
+            
+            // 导入数据
+            document.getElementById('importData').addEventListener('click', function() {
+                document.getElementById('importFile').click();
+            });
+            
+            // 处理导入文件
+            document.getElementById('importFile').addEventListener('change', function(e) {
+                const file = e.target.files[0];
+                if (!file) return;
+                
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    try {
+                        const data = JSON.parse(event.target.result);
+                        const dataType = document.getElementById('dataType').value;
+                        
+                        if (dataType === 'floors') {
+                            floorsData = data;
+                            initFloors();
+                            initFloorButtons();
+                        } else if (dataType === 'announcements') {
+                            announcementsData = data;
+                            initAnnouncements();
+                        } else if (dataType === 'ads') {
+                            adsData = data;
+                            initAds();
+                            renderAdItemsEditor();
+                            resetAdTimer();
+                        }
+                        
+                        document.getElementById('dataEditor').value = JSON.stringify(data, null, 2);
+                        
+                        if (saveToLocalStorage()) {
+                            showSuccessMessage('数据导入成功');
+                        }
+                    } catch (error) {
+                        showErrorMessage('导入失败，文件格式不正确');
+                        console.error('导入数据错误:', error);
+                    }
+                };
+                reader.readAsText(file);
+                
+                // 重置文件输入，允许重复选择同一个文件
+                this.value = '';
+            });
+        }
+
+        // 设置管理员面板
+        function setupAdminPanel() {
+            // 初始隐藏管理员面板
+            document.getElementById('adminPanel').classList.remove('show');
+            document.getElementById('passwordModal').classList.remove('show');
+            document.getElementById('announcementModal').classList.remove('show');
+            document.getElementById('searchModal').classList.remove('show');
+            document.getElementById('adItemsEditor').classList.add('hidden');
+        }
+
+        // 加载选中的数据类型用于编辑
+        function loadDataForEditing() {
+            const dataType = document.getElementById('dataType').value;
+            let data = [];
+            
+            if (dataType === 'floors') {
+                data = floorsData;
+            } else if (dataType === 'announcements') {
+                data = announcementsData;
+            } else if (dataType === 'ads') {
+                data = adsData;
+                // 显示广告项编辑界面
+                renderAdItemsEditor();
+            }
+            
+            document.getElementById('dataEditor').value = JSON.stringify(data, null, 2);
+        }
+
+        // 执行搜索
+        function performSearch() {
+            const searchTerm = document.getElementById('searchInput').value.trim().toLowerCase();
+            if (!searchTerm) return;
+            
+            const results = [];
+            
+            // 搜索楼层和房间
+            floorsData.forEach(floor => {
+                // 检查楼层是否匹配
+                if (floor.id.toLowerCase().includes(searchTerm) || 
+                    floor.number.toString().includes(searchTerm)) {
+                    // 添加整个楼层作为结果
+                    results.push({
+                        type: 'floor',
+                        floor: floor,
+                        matches: ['floor']
+                    });
+                } else {
+                    // 检查房间是否匹配
+                    const matchingRooms = floor.rooms.filter(room => 
+                        room.id.toLowerCase().includes(searchTerm) || 
+                        room.name.toLowerCase().includes(searchTerm)
+                    );
+                    
+                    if (matchingRooms.length > 0) {
+                        results.push({
+                            type: 'room',
+                            floor: floor,
+                            rooms: matchingRooms,
+                            matches: ['room']
+                        });
+                    }
+                }
+            });
+            
+            // 显示搜索结果
+            displaySearchResults(results, searchTerm);
+        }
+
+        // 显示搜索结果
+        function displaySearchResults(results, searchTerm) {
+            const resultsContainer = document.getElementById('searchResults');
+            resultsContainer.innerHTML = '';
+            
+            if (results.length === 0) {
+                resultsContainer.innerHTML = `<p class="text-center py-4">没有找到与"${searchTerm}"相关的结果</p>`;
+            } else {
+                results.forEach(result => {
+                    if (result.type === 'floor') {
+                        // 楼层结果
+                        const floorElement = document.createElement('div');
+                        floorElement.className = 'mb-4 pb-4 border-b last:border-0 last:mb-0 last:pb-0';
+                        
+                        floorElement.innerHTML = `
+                            <div class="flex items-center mb-2">
+                                <div class="w-8 h-8 rounded-full bg-blue-800 text-white flex items-center justify-center text-sm font-bold mr-2">${result.floor.number}</div>
+                                <h4 class="font-bold text-blue-800">${highlightMatch(result.floor.id, searchTerm)}</h4>
+                            </div>
+                            <button class="text-xs text-blue-600 hover:underline" onclick="scrollToFloor('${result.floor.id}'); document.getElementById('searchModal').classList.remove('show')">
+                                查看该楼层 <i class="fa fa-arrow-right ml-1"></i>
+                            </button>
+                        `;
+                        
+                        resultsContainer.appendChild(floorElement);
+                    } else if (result.type === 'room') {
+                        // 房间结果
+                        const roomElement = document.createElement('div');
+                        roomElement.className = 'mb-4 pb-4 border-b last:border-0 last:mb-0 last:pb-0';
+                        
+                        let roomsHTML = '';
+                        result.rooms.forEach(room => {
+                            roomsHTML += `
+                                <li class="flex items-center py-1">
+                                    <span class="room-number font-medium bg-blue-100 text-blue-800 px-2 py-0.5 rounded text-xs">${highlightMatch(room.id, searchTerm)}</span>
+                                    <span class="ml-3 text-sm">${highlightMatch(room.name, searchTerm)}</span>
+                                </li>
+                            `;
+                        });
+                        
+                        roomElement.innerHTML = `
+                            <div class="flex items-center mb-2">
+                                <div class="w-8 h-8 rounded-full bg-blue-800 text-white flex items-center justify-center text-sm font-bold mr-2">${result.floor.number}</div>
+                                <h4 class="font-bold text-blue-800">${result.floor.id} 楼层</h4>
+                            </div>
+                            <ul class="ml-10">
+                                ${roomsHTML}
+                            </ul>
+                            <button class="text-xs text-blue-600 hover:underline mt-2" onclick="scrollToFloor('${result.floor.id}'); document.getElementById('searchModal').classList.remove('show')">
+                                查看该楼层 <i class="fa fa-arrow-right ml-1"></i>
+                            </button>
+                        `;
+                        
+                        resultsContainer.appendChild(roomElement);
+                    }
+                });
+            }
+            
+            // 显示搜索结果模态框
+            document.getElementById('searchModal').classList.add('show');
+            isScrolling = false;
+            document.getElementById('scrollToggle').textContent = '继续滚动';
+        }
+
+        // 高亮显示匹配的文本
+        function highlightMatch(text, term) {
+            if (!term || !text) return text;
+            const regex = new RegExp(`(${term})`, 'gi');
+            return text.toString().replace(regex, '<span class="highlight">$1</span>');
+        }
+
+        // 暴露给全局以便在HTML中使用
+        window.scrollToFloor = scrollToFloor;
+    </script>
+</body>
+</html>
+    
